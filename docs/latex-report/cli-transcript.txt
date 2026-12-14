@@ -1,0 +1,73 @@
+SecureMail | Cryptography Lab
+First run: initialize the local trust root (CA operator only).
+Root CA initialized.
+
+1. Register
+2. Log in
+3. Exit
+> Username: CA operator: approve this local enrollment.
+Registered alice; two CSRs and CA-issued certificates saved.
+
+1. Register
+2. Log in
+3. Exit
+> Username: CA operator: approve this local enrollment.
+Registered bob; two CSRs and CA-issued certificates saved.
+
+1. Register
+2. Log in
+3. Exit
+> Username: Authenticated. Private keys unlocked.
+
+SecureMail | alice
+1. Compose mail
+2. Inbox
+3. Sent mail
+4. Verified user directory
+5. Log out
+> Registered users: alice, bob
+To (comma-separated usernames): Subject: Body (enter a single dot on its own line to finish):
+Sent and encrypted. Message ID: f24aa1c9ab7647259d617a87167fff31
+
+SecureMail | alice
+1. Compose mail
+2. Inbox
+3. Sent mail
+4. Verified user directory
+5. Log out
+> 
+1. Register
+2. Log in
+3. Exit
+> Username: Authenticated. Private keys unlocked.
+
+SecureMail | bob
+1. Compose mail
+2. Inbox
+3. Sent mail
+4. Verified user directory
+5. Log out
+> 
+INBOX (1)
+Routing metadata only; signature and certificates checked when opening.
+1. From: alice | To: bob | 2026-12-14T16:14:25.786333+00:00
+Open message number (Enter to go back): 
+[OK] Sender certificate, RSA-PSS signature and AES-GCM tag verified
+From: alice
+To: bob
+Subject: Lab test
+
+Hello Bob
+
+
+SecureMail | bob
+1. Compose mail
+2. Inbox
+3. Sent mail
+4. Verified user directory
+5. Log out
+> 
+1. Register
+2. Log in
+3. Exit
+> 

@@ -1,0 +1,25 @@
+SECUREMAIL | LOCAL CRYPTOGRAPHY DEMO
+Temporary storage; no real accounts or messages are changed.
+
+[OK] Created encrypted RSA root key and X.509 root certificate
+[OK] alice: registered, CA-certified and authenticated
+[OK] bob: registered, CA-certified and authenticated
+[OK] carol: registered, CA-certified and authenticated
+[OK] dave: registered, CA-certified and authenticated
+
+[OK] Alice -> Bob, Carol: signed and encrypted mail
+     One AES-256-GCM ciphertext; RSA-OAEP keys for: alice, bob, carol
+     Subject/body absent from persistent JSON: True
+
+[OK] bob verified CA, RSA-PSS signature and GCM tag
+     Subject: Confidential project update
+     Body: The team meets at 10:00 tomorrow.
+
+[OK] carol verified CA, RSA-PSS signature and GCM tag
+     Subject: Confidential project update
+     Body: The team meets at 10:00 tomorrow.
+
+[OK] Dave is not an authorized recipient; access denied
+[OK] Modified ciphertext: signature verification failed
+
+Demo complete. All temporary data removed on exit.
