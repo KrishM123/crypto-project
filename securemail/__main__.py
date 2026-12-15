@@ -1,4 +1,4 @@
-"""Interactive terminal menu with independent sessions and shared local mail."""
+"""Interactive terminal menu for local mail."""
 import argparse
 import binascii
 import getpass
@@ -24,8 +24,6 @@ def explain_error(error):
 def new_password(prompt):
     password = getpass.getpass(prompt)
     accounts.check_password(password)
-    if getpass.getpass("Confirm password: ") != password:
-        raise ValueError("Passwords do not match.")
     return password
 
 
@@ -69,7 +67,7 @@ def browse_mailbox(store, session, folder):
 def user_menu(store, session):
     while True:
         print(f"\nSecureMail | {session.username}\n"
-              "1. Compose mail\n2. Inbox\n3. Sent mail\n4. Verified user directory\n5. Log out")
+              "1. Compose mail\n2. Inbox\n3. Sent mail\n4. Log out")
         choice = input("> ").strip()
         try:
             if choice == "1":
@@ -77,13 +75,6 @@ def user_menu(store, session):
             elif choice in ("2", "3"):
                 browse_mailbox(store, session, "inbox" if choice == "2" else "sent")
             elif choice == "4":
-                root = pki.trusted_root(store)
-                state = store.load()
-                for username in sorted(state["users"]):
-                    accounts.certified_public_key(state, root, username, "signing")
-                    accounts.certified_public_key(state, root, username, "encryption")
-                    print(f"[verified] {username}")
-            elif choice == "5":
                 return
             else:
                 print("Invalid choice.")
@@ -98,13 +89,11 @@ def main():
     args = parser.parse_args()
     store = Storage(args.data)
     print("SecureMail | Cryptography Lab")
-    with store.locked():
-        initialized = store.root_cert.exists()
-    if not initialized:
+    if not store.root_cert.exists():
         print("First run: initialize the local trust root (CA operator only).")
         try:
-            root = pki.init_root(store, new_password("Root CA password: "), if_missing=True)
-            print("Root CA initialized." if root else "Root CA already initialized in another terminal.")
+            pki.init_root(store, new_password("Root CA password: "))
+            print("Root CA initialized.")
         except ERRORS as error:
             explain_error(error)
             return 1

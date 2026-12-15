@@ -77,27 +77,24 @@ def check_profile(cert, kind):
     check_time(cert)
 
 
-def init_root(store, password, *, if_missing=False):
-    with store.locked():
-        files = (store.root_key, store.root_cert, store.path)
-        if any(path.exists() for path in files):
-            if if_missing and all(path.exists() for path in files):
-                return None  # Another terminal initialized the store first.
-            raise ValueError("A store already exists; do not overwrite its trust root.")
-        key = crypto.generate_rsa_key()
-        start = now()
-        cert = (x509.CertificateBuilder().subject_name(name(ROOT_NAME))
-                .issuer_name(name(ROOT_NAME)).public_key(key.public_key())
-                .serial_number(x509.random_serial_number())
-                .not_valid_before(start - timedelta(minutes=1))
-                .not_valid_after(start + timedelta(days=3650))
-                .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-                .add_extension(usage("root"), critical=True)
-                .sign(key, hashes.SHA256()))
-        write_private(store.root_key, crypto.protect_private_key(key, password))
-        write_private(store.root_cert, pem(cert).encode("ascii"))
-        store.save({"version": 1, "users": {}, "messages": []})
-        return cert
+def init_root(store, password):
+    files = (store.root_key, store.root_cert, store.path)
+    if any(path.exists() for path in files):
+        raise ValueError("A store already exists; do not overwrite its trust root.")
+    key = crypto.generate_rsa_key()
+    start = now()
+    cert = (x509.CertificateBuilder().subject_name(name(ROOT_NAME))
+            .issuer_name(name(ROOT_NAME)).public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(start - timedelta(minutes=1))
+            .not_valid_after(start + timedelta(days=3650))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+            .add_extension(usage("root"), critical=True)
+            .sign(key, hashes.SHA256()))
+    write_private(store.root_key, crypto.protect_private_key(key, password))
+    write_private(store.root_cert, pem(cert).encode("ascii"))
+    store.save({"users": {}, "messages": []})
+    return cert
 
 
 def trusted_root(store):
@@ -145,10 +142,9 @@ def issue_certificate(csr, username, kind, root, root_key):
 
 
 def validate_leaf(cert, root, username, kind):
+    """Validate a leaf against the root already verified by trusted_root()."""
     if kind not in ("signing", "encryption"):
         raise ValueError("Unknown leaf key purpose.")
-    check_profile(root, "root")
-    verify_certificate_signature(root, root.public_key())
     if cert.issuer != root.subject or cert.subject != name(username):
         raise ValueError("Certificate identity or issuer mismatch.")
     verify_certificate_signature(cert, root.public_key())

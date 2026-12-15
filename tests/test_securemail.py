@@ -48,9 +48,7 @@ class SecureMailTests(unittest.TestCase):
             pki.init_root(self.store, self.ca_password)
         record = self.store.load()["users"]["alice"]
         self.assertNotIn(self.passwords["alice"], self.store.path.read_text())
-        self.assertEqual(record["password"]["algorithm"], "scrypt")
-        self.assertEqual((record["password"]["n"], record["password"]["r"],
-                          record["password"]["p"]), (2**17, 8, 1))
+        self.assertEqual(set(record["password"]), {"salt", "verifier"})
         self.assertNotEqual(record["password"]["salt"], record["key_unlock_salt"])
         self.assertNotEqual(record["password"]["salt"],
                             self.store.load()["users"]["bob"]["password"]["salt"])
@@ -75,16 +73,17 @@ class SecureMailTests(unittest.TestCase):
         reopened = Storage(self.store.directory)
         self.assertEqual(accounts.login(reopened, "alice", self.passwords["alice"]).username, "alice")
 
-    def test_unsupported_password_record_is_rejected_without_changes(self):
-        state = self.store.load()
-        for field in ("algorithm", "n", "r", "p"):
-            with self.subTest(field=field):
-                unsupported = copy.deepcopy(state)
-                del unsupported["users"]["bob"]["password"][field]
-                self.store.save(unsupported)
-                with self.assertRaisesRegex(ValueError, "Invalid username or password"):
-                    accounts.login(self.store, "bob", self.passwords["bob"])
-                self.assertEqual(self.store.load(), unsupported)
+    def test_simple_usernames_and_storage(self):
+        self.assertEqual(accounts.normalize_username(" A "), "a")
+        self.assertEqual(accounts.normalize_username("7 Jane Doe"), "7 jane doe")
+        with self.assertRaises(ValueError):
+            accounts.normalize_username(" ")
+        with self.assertRaises(ValueError):
+            accounts.normalize_username("a,b")
+        self.assertEqual(set(self.store.load()), {"users", "messages"})
+        mid = self.send_group()
+        header = mail.open_message(self.store, self.users["bob"], mid)["header"]
+        self.assertNotIn("version", header)
 
     def test_group_mail_and_sent_mail(self):
         mid = self.send_group()
@@ -164,7 +163,8 @@ class SecureMailTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.send_group()
         with tempfile.TemporaryDirectory() as other:
-            wrong_root = pki.init_root(Storage(other), self.ca_password)
+            pki.init_root(Storage(other), self.ca_password)
+            wrong_root = pki.trusted_root(Storage(other))
             with self.assertRaises(InvalidSignature):
                 pki.validate_leaf(bob_enc, wrong_root, "bob", "encryption")
 

@@ -53,7 +53,7 @@ SecureMail is a local Python application that allows registered users to exchang
 
 \section{Introduction}
 \label{sec:intro}
-The objective of this laboratory is to develop a multi-user application that uses cryptographic mechanisms for authentication, key management, data protection, digital signatures and certified public keys \cite{goals}. SecureMail implements these requirements through a simple mail system. Users register and log in, send messages to one or more recipients, and open received or sent messages. Multiple terminal sessions share the same local data store, so users can exchange messages while remaining logged in.
+The objective of this laboratory is to develop a multi-user application that uses cryptographic mechanisms for authentication, key management, data protection, digital signatures and certified public keys \cite{goals}. SecureMail implements these requirements through a simple mail system. Users register and log in, send messages to one or more recipients, and open received or sent messages. Multiple terminal sessions may share the same local data store, provided operations are performed sequentially.
 
 The application protects message subjects and bodies from users who do not hold an appropriate decryption key. It also detects modification of messages and verifies the certified identity of the sender. Routing metadata, including usernames, recipients and timestamps, remains visible. The application is a laboratory simulation rather than an Internet email service.
 
@@ -80,7 +80,7 @@ Public-key infrastructure & X.509; RSA CA signatures\\
 \end{tabularx}
 \end{table}
 
-The \code{accounts.py} module handles registration and login. \code{crypto.py} provides the cryptographic primitives and key serialization. \code{pki.py} issues and validates certificates, while \code{mail.py} implements message encryption, signing and verification. \code{storage.py} handles JSON persistence and file locking. The terminal interface is implemented in \code{__main__.py}.
+The \code{accounts.py} module handles registration and login. \code{crypto.py} provides the cryptographic primitives and key serialization. \code{pki.py} issues and validates certificates, while \code{mail.py} implements message encryption, signing and verification. \code{storage.py} handles JSON persistence. The terminal interface is implemented in \code{__main__.py}.
 
 The choices are based on the algorithms studied in the course and the instructor's recommendations. No cryptographic algorithm is implemented from scratch. The following sections describe how the mechanisms work together.
 
@@ -143,7 +143,7 @@ return key.private_bytes(
         password.encode("utf-8")))
 \end{lstlisting}
 
-Login calls \code{load_pem_private_key} to recover the keys. The program checks that each key corresponds to its certified public key before creating the user session. Only the current scrypt password format is accepted.
+Login calls \code{load_pem_private_key} to recover the keys. The program checks that each key corresponds to its certified public key before creating the user session.
 
 \section{Public-key infrastructure}
 \label{sec:pki}
@@ -194,7 +194,7 @@ The implementation validates the restricted root/leaf profile used in the projec
 \label{sec:mail}
 \subsection{Authenticated encryption}
 
-Suppose Alice sends a message to Bob and Carol. The subject and body form the plaintext $M$. The visible header $H$ contains the message version, identifier, sender, recipients and creation time. The application validates the encryption certificates of the intended readers before using them.
+Suppose Alice sends a message to Bob and Carol. The subject and body form the plaintext $M$. The visible header $H$ contains the message identifier, sender, recipients and creation time. The application validates the encryption certificates of the intended readers before using them.
 
 A fresh 256-bit AES key $K_m$ and random 96-bit nonce $n$ are generated for every message. The content is encrypted using AES-GCM, with the serialized header as additional authenticated data (AAD):
 \begin{equation}
@@ -309,17 +309,16 @@ Table~\ref{tab:storage} describes the files used by the application. All normal 
 \code{mail.json} & Password verifiers and salts, encrypted keys, CSRs, certificates, encrypted signed messages.\\
 \code{root-ca.pem} & Trusted root certificate.\\
 \code{root-ca-key.pem} & Encrypted CA private key.\\
-\code{mail.lock} & Cross-process write lock.\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-The encrypted envelope and header are converted to a consistent UTF-8 JSON byte representation by sorting object keys and using fixed separators. This ensures the signature and AAD can be reproduced when a message is read. This is the application's own local message format, not a standardized email protocol. Atomic file replacement and a separate file lock prevent simultaneous terminal sessions from overwriting each other's updates.
+The encrypted envelope and header are converted to a consistent UTF-8 JSON byte representation by sorting object keys and using fixed separators. This ensures the signature and AAD can be reproduced when a message is read. This is the application's own local message format, not a standardized email protocol. JSON is written directly; concurrent or interrupted writes can corrupt or lose data.
 
 \section{Experimental results}
 \label{sec:results}
 
-The application was tested using a disposable local data store on 14 December 2026. Figure~\ref{fig:cli} presents output from the interactive menu when Bob reads Alice's message. Figure~\ref{fig:demo} presents a multi-recipient demonstration using \code{python -m securemail.demo}. The demonstration registers four users, sends an encrypted message from Alice to Bob and Carol, confirms that the subject and body are absent from JSON, and rejects unauthorized access by Dave and a modified ciphertext.
+Figures~\ref{fig:cli} and \ref{fig:demo} record the interactive mail exchange and group-mail demonstration captured on 14 December 2026, before the interface was simplified and the automated demo removed. The cryptographic workflow is unchanged and the current automated tests exercise these same properties.
 
 \begin{figure}[!t]
 \centering
@@ -335,9 +334,9 @@ The application was tested using a disposable local data store on 14 December 20
 \label{fig:demo}
 \end{figure}
 
-Both figures are rendered from captured terminal output, not mock-ups. The test accounts and messages are temporary. The demonstration removes its store on exit, leaving the normal data store unchanged.
+Both figures show captured output from the earlier implementation, not mock-ups. The current program can be demonstrated directly from its interactive menu.
 
-The complete test suite was also run using \code{python -m unittest discover -v}. All thirteen tests passed in 7.90 seconds on the development machine. Table~\ref{tab:test} summarizes the tests by property. In particular, the test suite verifies GCM failures independently of the digital signature: a corrupted ciphertext is signed again with the correct signing key, but must still fail GCM authentication.
+The complete test suite was also run using \code{python -m unittest discover -v}. All thirteen tests passed after simplification on 15 December 2026 (8.09 seconds on the development machine). Table~\ref{tab:test} summarizes the tests by property. In particular, the test suite verifies GCM failures independently of the digital signature: a corrupted ciphertext is signed again with the correct signing key, but must still fail GCM authentication.
 
 \begin{table}[!ht]
 \centering
@@ -349,12 +348,12 @@ The complete test suite was also run using \code{python -m unittest discover -v}
 \textbf{Property} & \textbf{Verified behavior}\\
 \midrule
 Authentication & Correct credentials accepted; invalid passwords, duplicate usernames and wrong CA password rejected.\\
-Key storage & Standard encrypted PEM loads correctly; distinct salts; unsupported password formats rejected.\\
+Key storage & Standard encrypted PEM loads correctly; distinct salts used for verification and private-key protection.\\
 Confidentiality & Intended recipients and sender read the message; Dave cannot unwrap Bob's key. Plaintext absent from JSON.\\
 Fresh keys & Successive messages use different AES keys and nonces.\\
 Integrity & Modified envelope, signature, ciphertext or AAD rejected; independent GCM checks.\\
 PKI & Wrong issuer key, identity, purpose or substituted certificate rejected.\\
-CLI and concurrency & Two processes register, send and receive mail using shared storage.\\
+CLI and persistence & Interactive multiline mail and independent sessions with sequential writes.\\
 \bottomrule
 \end{tabularx}
 \vspace{3pt}

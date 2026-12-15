@@ -13,7 +13,6 @@ from .storage import encode_bytes, decode_bytes
 SCRYPT_N = 2**17
 SCRYPT_R = 8
 SCRYPT_P = 1
-SCRYPT_PARAMS = {"algorithm": "scrypt", "n": SCRYPT_N, "r": SCRYPT_R, "p": SCRYPT_P}
 
 
 def derive_password(password, salt):
@@ -23,13 +22,11 @@ def derive_password(password, salt):
 
 def password_record(password):
     salt = os.urandom(16)
-    return {**SCRYPT_PARAMS, "salt": encode_bytes(salt),
+    return {"salt": encode_bytes(salt),
             "verifier": encode_bytes(derive_password(password, salt))}
 
 
 def verify_password(password, record):
-    if not all(record.get(field) == value for field, value in SCRYPT_PARAMS.items()):
-        return False
     candidate = derive_password(password, decode_bytes(record["salt"]))
     return hmac.compare_digest(candidate, decode_bytes(record["verifier"]))
 

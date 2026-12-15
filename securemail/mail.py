@@ -14,31 +14,32 @@ def send(store, session, recipients, subject, body):
         raise ValueError("At least one recipient is required.")
     if not subject.strip() or not body.strip():
         raise ValueError("Subject and body cannot be empty.")
-    with store.transaction() as state:
-        root = pki.trusted_root(store)
-        sender = session.username
-        sender_key = pki.validate_leaf(pki.parse(session.signing_cert), root, sender, "signing")
-        if sender_key.public_numbers() != session.signing_key.public_key().public_numbers():
-            raise ValueError("Signing key does not match sender certificate.")
-        # The sender also gets a wrapped key so the sent mailbox can be decrypted.
-        holders = sorted(set(recipients) | {sender})
-        recipient_keys = {user: certified_public_key(state, root, user, "encryption")
-                          for user in holders}
-        header = {"version": 1, "id": uuid.uuid4().hex, "sender": sender,
-                  "recipients": recipients, "created_at": datetime.now(timezone.utc).isoformat()}
-        plaintext = canonical_json({"subject": subject, "body": body})
-        key, nonce, ciphertext = crypto.encrypt(plaintext, canonical_json(header))
-        envelope = {
-            "header": header,
-            "nonce": encode_bytes(nonce),
-            "ciphertext": encode_bytes(ciphertext),
-            "wrapped_keys": {user: encode_bytes(crypto.wrap_key(public_key, key))
-                             for user, public_key in recipient_keys.items()},
-            "sender_certificate": session.signing_cert,
-        }
-        message = {"envelope": envelope,
-                   "signature": encode_bytes(crypto.sign(session.signing_key, canonical_json(envelope)))}
-        state["messages"].append(message)
+    state = store.load()
+    root = pki.trusted_root(store)
+    sender = session.username
+    sender_key = pki.validate_leaf(pki.parse(session.signing_cert), root, sender, "signing")
+    if sender_key.public_numbers() != session.signing_key.public_key().public_numbers():
+        raise ValueError("Signing key does not match sender certificate.")
+    # The sender also gets a wrapped key so the sent mailbox can be decrypted.
+    holders = sorted(set(recipients) | {sender})
+    recipient_keys = {user: certified_public_key(state, root, user, "encryption")
+                      for user in holders}
+    header = {"id": uuid.uuid4().hex, "sender": sender,
+              "recipients": recipients, "created_at": datetime.now(timezone.utc).isoformat()}
+    plaintext = canonical_json({"subject": subject, "body": body})
+    key, nonce, ciphertext = crypto.encrypt(plaintext, canonical_json(header))
+    envelope = {
+        "header": header,
+        "nonce": encode_bytes(nonce),
+        "ciphertext": encode_bytes(ciphertext),
+        "wrapped_keys": {user: encode_bytes(crypto.wrap_key(public_key, key))
+                         for user, public_key in recipient_keys.items()},
+        "sender_certificate": session.signing_cert,
+    }
+    message = {"envelope": envelope,
+               "signature": encode_bytes(crypto.sign(session.signing_key, canonical_json(envelope)))}
+    state["messages"].append(message)
+    store.save(state)
     return header["id"]
 
 
@@ -63,8 +64,6 @@ def open_message(store, session, message_id):
     message = matches[0]
     envelope = message["envelope"]
     header = envelope["header"]
-    if header["version"] != 1:
-        raise ValueError("Unsupported message format.")
     holders = set(header["recipients"]) | {header["sender"]}
     if session.username not in holders:
         raise ValueError("You are not authorized to read this message.")

@@ -1,5 +1,4 @@
-"""Independent local processes can safely share a mailbox without a server."""
-import multiprocessing
+"""Independent sessions see persisted mail when writes do not overlap."""
 import tempfile
 import unittest
 
@@ -7,54 +6,27 @@ from securemail import accounts, mail, pki
 from securemail.storage import Storage
 
 
-CA_PASSWORD = "multi-terminal-ca-password"
-USER_PASSWORD = "multi-terminal-user-password"
-
-
-def terminal_session(directory, username, recipient, barrier):
-    store = Storage(directory)
-    barrier.wait(timeout=30)
-    pki.init_root(store, CA_PASSWORD, if_missing=True)
-    barrier.wait(timeout=30)
-    accounts.register(store, username, USER_PASSWORD, CA_PASSWORD)
-    barrier.wait(timeout=30)
-    session = accounts.login(store, username, USER_PASSWORD)
-    assert not mail.mailbox(store, session, "inbox")
-    # Both sessions are already authenticated before either sends a message.
-    barrier.wait(timeout=30)
-    for index in range(5):
-        mail.send(store, session, [recipient], f"{username}-{index}", "Hello")
-    barrier.wait(timeout=30)
-    # The original session sees mail delivered by the other process without login again.
-    inbox = mail.mailbox(store, session, "inbox")
-    assert len(inbox) == 5, inbox
-    subjects = {mail.open_message(store, session, item["id"])["subject"] for item in inbox}
-    assert subjects == {f"{recipient}-{index}" for index in range(5)}, subjects
-    assert len(mail.mailbox(store, session, "sent")) == 5
-
-
-class MultiTerminalTests(unittest.TestCase):
-    def test_two_processes_initialize_register_send_and_receive(self):
-        context = multiprocessing.get_context("spawn")
+class MultiSessionTests(unittest.TestCase):
+    def test_independent_sessions_exchange_mail(self):
         with tempfile.TemporaryDirectory() as directory:
-            barrier = context.Barrier(2)
-            processes = [context.Process(target=terminal_session,
-                                         args=(directory, sender, recipient, barrier))
-                         for sender, recipient in [("alice", "bob"), ("bob", "alice")]]
-            try:
-                for process in processes:
-                    process.start()
-                for process in processes:
-                    process.join(timeout=40)
-                    self.assertEqual(process.exitcode, 0, "Concurrent terminal session failed")
-                state = Storage(directory).load()
-                self.assertEqual(set(state["users"]), {"alice", "bob"})
-                self.assertEqual(len(state["messages"]), 10)
-            finally:
-                for process in processes:
-                    if process.is_alive():
-                        process.terminate()
-                    process.join(timeout=5)
+            alice_store = Storage(directory)
+            bob_store = Storage(directory)
+            password = "local-user-password"
+            ca_password = "local-root-password"
+            pki.init_root(alice_store, ca_password)
+            accounts.register(alice_store, "alice", password, ca_password)
+            accounts.register(bob_store, "bob", password, ca_password)
+            alice = accounts.login(alice_store, "alice", password)
+            bob = accounts.login(bob_store, "bob", password)
+
+            mid = mail.send(alice_store, alice, ["bob"], "First", "Hello")
+            self.assertEqual(mail.mailbox(bob_store, bob, "inbox")[0]["id"], mid)
+            self.assertEqual(mail.open_message(bob_store, bob, mid)["body"], "Hello")
+
+            reply = mail.send(bob_store, bob, ["alice"], "Reply", "Hi")
+            self.assertEqual(mail.mailbox(alice_store, alice, "inbox")[0]["id"], reply)
+            self.assertEqual(mail.open_message(alice_store, alice, reply)["body"], "Hi")
+            self.assertEqual(len(mail.mailbox(alice_store, alice, "sent")), 1)
 
 
 if __name__ == "__main__":

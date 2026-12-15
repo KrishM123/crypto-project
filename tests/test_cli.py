@@ -19,12 +19,12 @@ class CliTests(unittest.TestCase):
         # Use pipe input deliberately for test automation; on a real terminal,
         # getpass disables keyboard echo.
         steps = [
-            root_password, root_password,
-            "1", "alice", user_password, user_password, root_password,
-            "1", "bob", user_password, user_password, root_password,
+            root_password,
+            "1", "alice", user_password, root_password,
+            "1", "bob", user_password, root_password,
             "2", "alice", user_password,
-            "1", "bob", "Lab test", "Hello Bob", ".", "5",
-            "2", "bob", user_password, "2", "1", "5", "3",
+            "1", "bob", "Lab test", "Hello Bob", "Second line", ".", "4",
+            "2", "bob", user_password, "2", "1", "4", "3",
         ]
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(
@@ -37,7 +37,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("Sent and encrypted", result.stdout)
         self.assertIn("Sender certificate, RSA-PSS signature and AES-GCM tag verified", result.stdout)
         self.assertIn("Subject: Lab test", result.stdout)
-        self.assertIn("Hello Bob", result.stdout)
+        self.assertIn("Hello Bob\nSecond line", result.stdout)
         self.assertNotIn("REJECTED:", result.stdout)
 
 

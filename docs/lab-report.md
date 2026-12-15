@@ -45,7 +45,7 @@ During registration, the program verifies that the username is unique, requests 
 
 The root CA validates each CSR signature (proof of possession), checks the requested identity, and issues an X.509 leaf certificate. The certificate subject identifies the account; the KeyUsage extension identifies whether the public key is allowed to sign or encrypt. The BasicConstraints extension prohibits user certificates from acting as CAs.
 
-The password verifier is derived with scrypt. An independent salt derives a different passphrase for the library’s standard encrypted PKCS#8 PEM serialization. This avoids making the stored verifier a private-key unlock secret. Only the current password format is accepted. The application stores both salts and the verifier, but not the password or the unlock secret. On login, it recomputes the verifier and compares it in constant time, derives the unlock secret and loads the two private keys. It checks that each recovered private key matches its validated certificate.
+The password verifier is derived with scrypt. An independent salt derives a different passphrase for the library’s standard encrypted PKCS#8 PEM serialization. This avoids making the stored verifier a private-key unlock secret. The application stores both salts and the verifier, but not the password or the unlock secret. On login, it recomputes the verifier and compares it in constant time, derives the unlock secret and loads the two private keys. It checks that each recovered private key matches its validated certificate.
 
 Relevant implementation: `accounts.register`, `accounts.login`, `crypto.password_record`, `crypto.verify_password`, `pki.make_csr`, `pki.issue_certificate`.
 
@@ -145,33 +145,21 @@ The persistent `data/` directory at the project root is ignored by Git and conta
 | root-ca.pem | Trusted public CA certificate |
 | root-ca-key.pem | Encrypted CA private key |
 | mail.json | User password verifiers and salts, encrypted user private keys, CSRs and certificates, signed encrypted messages |
-| mail.lock | Stable file for locking concurrent writes |
 
-The mail header (sender, recipients, timestamp and identifier) is visible for routing and is authenticated by both GCM and the signature. A user cannot read the contents simply by decoding Base64. The signatures cover canonical JSON bytes so changes to formatting of the surrounding file do not alter the signed representation. Atomic file replacement and a separate file lock protect JSON updates from simultaneous local processes.
+The mail header (sender, recipients, timestamp and identifier) is visible for routing and is authenticated by both GCM and the signature. A user cannot read the contents simply by decoding Base64. The signatures cover canonical JSON bytes so changes to formatting of the surrounding file do not alter the signed representation. JSON is written directly; only one operation should access the store at a time. Concurrent or interrupted writes can lose or corrupt data.
 
 ## 6. Demonstration and assessment
 
-The reproducible demonstration runs in a disposable temporary store:
+Run the interactive application and test suite:
 
 ```sh
-python -m securemail.demo
+python -m securemail
 python -m unittest discover -v
 ```
 
-See [demo-transcript.txt](demo-transcript.txt) for the actual output. The figure below is a rendering of that captured terminal transcript.
+Register Alice, Bob, Carol and Dave, send a group message from Alice to Bob and Carol, then open each recipient's inbox and Alice's sent mailbox. The 13 automated tests passed after simplification on 15 December 2026. They verify encrypted private-key storage, authentication, enrollment approval, persistence, distinct message keys and nonces, independent sessions with sequential writes, invalid recipients, unauthorized decryption, tampered envelopes, substituted certificates, wrong roots, and independent AES-GCM tag and AAD verification.
 
-![Captured terminal demonstration](demo-evidence.png)
-
-The following are demonstrated:
-
-- Four users register and log in with certified keys.
-- Alice sends one encrypted message to Bob and Carol.
-- Bob and Carol independently verify and decrypt the message.
-- Dave is denied access; his key cannot recover Bob's session key.
-- Persistent JSON does not contain the subject or body.
-- Changing the ciphertext causes the signed envelope to be rejected.
-
-The automated tests cover standard encrypted PKCS#8 PEM deserialization, rejection of unsupported password records, project-local storage, simultaneous local terminal sessions, the menu flow, authentication, enrollment approval, persistence, distinct message keys and nonces, invalid recipients, unauthorized decryption, tampered envelopes, substituted certificates, wrong roots, and independent AES-GCM tag and AAD verification.
+The [captured demonstration](demo-transcript.txt) records the earlier automated demo, which has since been removed; its cryptographic checks remain covered by the tests.
 
 | Graded requirement | Evidence | Points available |
 |---|---|---:|
@@ -184,6 +172,6 @@ The automated tests cover standard encrypted PKCS#8 PEM deserialization, rejecti
 
 ## 7. Limitations and security assumptions
 
-SecureMail is a teaching application, not a production mail provider. The CA operator is trusted to confirm identity during local registration. The underlying operating system and runtime are trusted, the root certificate is provisioned locally, and the shared local storage is protected by filesystem locks. A malicious operating system or compromised unlocked user session can read private keys or plaintext. Password guessing against a copied database can still succeed if the password is weak. File access requires appropriate OS permissions.
+SecureMail is a teaching application, not a production mail provider. The CA operator is trusted to confirm identity during local registration. The underlying operating system and runtime are trusted, the root certificate is provisioned locally, and the local store is accessed sequentially. A malicious operating system or compromised unlocked user session can read private keys or plaintext. Password guessing against a copied database can still succeed if the password is weak. File access requires appropriate OS permissions.
 
 The system does not implement certificate renewal, CRLs/OCSP, recovery, rollback/replay resistance, forward secrecy, or real network delivery. A compromise of a user's long-term RSA encryption key could expose older mail intended for that account. Recipient identities and timing are intentionally public routing metadata. These features are outside the scope of the assignment; they are not claimed as security guarantees.

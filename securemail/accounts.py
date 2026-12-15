@@ -1,6 +1,5 @@
 """Enrollment, password authentication and protected user key pairs."""
 import os
-import re
 from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import serialization
@@ -8,13 +7,11 @@ from cryptography.hazmat.primitives import serialization
 from . import crypto, pki
 from .storage import encode_bytes, decode_bytes
 
-USERNAME_PATTERN = re.compile(r"[a-z][a-z0-9_-]{2,31}")
-
 
 def normalize_username(username):
     username = username.strip().lower()
-    if not USERNAME_PATTERN.fullmatch(username):
-        raise ValueError("Username must be 3-32 letters, digits, underscores or hyphens; start with a letter.")
+    if not username or "," in username:
+        raise ValueError("Enter a nonempty username without commas.")
     return username
 
 
@@ -44,23 +41,24 @@ def register(store, username, password, ca_password):
     """Local lab enrollment: CA operator approves by unlocking the root."""
     username = normalize_username(username)
     check_password(password)
-    with store.transaction() as state:
-        root = pki.trusted_root(store)
-        if username in state["users"]:
-            raise ValueError("Username already registered.")
-        root_key = pki.open_root_key(store, ca_password, root)
-        user, unlock_password = new_account_protection(password)
-        user["keys"] = {}
-        for purpose in ("signing", "encryption"):
-            key = crypto.generate_rsa_key()
-            csr = pki.make_csr(username, key)
-            cert = pki.issue_certificate(csr, username, purpose, root, root_key)
-            user["keys"][purpose] = {
-                "private_pem": crypto.protect_private_key(key, unlock_password).decode("ascii"),
-                "csr_pem": csr.public_bytes(serialization.Encoding.PEM).decode("ascii"),
-                "certificate_pem": pki.pem(cert),
-            }
-        state["users"][username] = user
+    state = store.load()
+    root = pki.trusted_root(store)
+    if username in state["users"]:
+        raise ValueError("Username already registered.")
+    root_key = pki.open_root_key(store, ca_password, root)
+    user, unlock_password = new_account_protection(password)
+    user["keys"] = {}
+    for purpose in ("signing", "encryption"):
+        key = crypto.generate_rsa_key()
+        csr = pki.make_csr(username, key)
+        cert = pki.issue_certificate(csr, username, purpose, root, root_key)
+        user["keys"][purpose] = {
+            "private_pem": crypto.protect_private_key(key, unlock_password).decode("ascii"),
+            "csr_pem": csr.public_bytes(serialization.Encoding.PEM).decode("ascii"),
+            "certificate_pem": pki.pem(cert),
+        }
+    state["users"][username] = user
+    store.save(state)
     return username
 
 
