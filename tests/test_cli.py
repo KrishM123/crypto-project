@@ -16,8 +16,8 @@ class CliTests(unittest.TestCase):
     def test_interactive_end_to_end(self):
         root_password = "root-demo-password"
         user_password = "user-demo-password"
-        # Use pipe input deliberately for test automation; on a real terminal,
-        # getpass disables keyboard echo.
+        # We simulate terminal input for the test. In a real terminal,
+        # getpass hides the password while it is typed.
         steps = [
             root_password,
             "1", "alice", user_password, root_password,

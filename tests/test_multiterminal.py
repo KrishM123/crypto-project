@@ -1,4 +1,4 @@
-"""Independent sessions see persisted mail when writes do not overlap."""
+"""Test mail exchange between independent sessions."""
 import tempfile
 import unittest
 

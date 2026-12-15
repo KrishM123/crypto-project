@@ -1,4 +1,4 @@
-"""Signed hybrid-encrypted mail for one or more recipients."""
+"""Send, store and open encrypted and signed mail."""
 import json
 import uuid
 from datetime import datetime, timezone
@@ -20,7 +20,7 @@ def send(store, session, recipients, subject, body):
     sender_key = pki.validate_leaf(pki.parse(session.signing_cert), root, sender, "signing")
     if sender_key.public_numbers() != session.signing_key.public_key().public_numbers():
         raise ValueError("Signing key does not match sender certificate.")
-    # The sender also gets a wrapped key so the sent mailbox can be decrypted.
+    # We also wrap the AES key for the sender so they can read their sent mail.
     holders = sorted(set(recipients) | {sender})
     recipient_keys = {user: certified_public_key(state, root, user, "encryption")
                       for user in holders}
@@ -49,7 +49,7 @@ def mailbox(store, session, folder):
     headers = []
     for message in store.load()["messages"]:
         header = message["envelope"]["header"]
-        # These are routing fields only; they are authenticated when opening the mail.
+        # Header fields are only verified when the message is opened.
         if (folder == "inbox" and session.username in header["recipients"]) or (
                 folder == "sent" and session.username == header["sender"]):
             headers.append(header)
@@ -69,13 +69,13 @@ def open_message(store, session, message_id):
         raise ValueError("You are not authorized to read this message.")
     if set(envelope["wrapped_keys"]) != holders:
         raise ValueError("Message key recipients do not match header.")
-    # Verify the CA signature and identity binding before trusting the sender key.
+    # Verify the sender's certificate before trusting their public key.
     root = pki.trusted_root(store)
     sender_key = pki.validate_leaf(pki.parse(envelope["sender_certificate"]),
                                    root, header["sender"], "signing")
-    # Verify the whole encrypted envelope before attempting decryption.
+    # Verify the envelope signature before decryption.
     crypto.verify(sender_key, decode_bytes(message["signature"]), canonical_json(envelope))
-    # Only the selected user's private encryption key can recover their copy of the DEK.
+    # Unwrap the AES key with the logged-in user's private key.
     key = crypto.unwrap_key(session.encryption_key,
                             decode_bytes(envelope["wrapped_keys"][session.username]))
     plaintext = crypto.decrypt(key, decode_bytes(envelope["nonce"]),

@@ -1,9 +1,4 @@
-"""One-level X.509 PKI: trusted root, CSRs, CA-issued leaf certificates.
-
-Manual certificate signature verification follows the lab instructions.
-This intentionally implements only our own RSA root/leaf certificate profile,
-not a general-purpose X.509 path validator.
-"""
+"""Root CA, certificate requests, issuance, and verification."""
 from datetime import datetime, timedelta, timezone
 
 from cryptography import x509
@@ -59,7 +54,7 @@ def verify_certificate_signature(cert, issuer_key):
 
 
 def check_profile(cert, kind):
-    # Only accept the extensions that this deliberately small PKI understands.
+    # Reject unsupported critical extensions.
     allowed = {x509.ExtensionOID.BASIC_CONSTRAINTS, x509.ExtensionOID.KEY_USAGE}
     for extension in cert.extensions:
         if extension.critical and extension.oid not in allowed:
@@ -142,7 +137,7 @@ def issue_certificate(csr, username, kind, root, root_key):
 
 
 def validate_leaf(cert, root, username, kind):
-    """Validate a leaf against the root already verified by trusted_root()."""
+    """Verify a user certificate against the validated root CA."""
     if kind not in ("signing", "encryption"):
         raise ValueError("Unknown leaf key purpose.")
     if cert.issuer != root.subject or cert.subject != name(username):

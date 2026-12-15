@@ -59,8 +59,7 @@ class SecureMailTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 crypto.load_private_key(record["keys"][kind]["private_pem"].encode("ascii"),
                                         self.passwords["alice"])
-            # Confirm standard encrypted PKCS#8 PEM can be deserialized directly
-            # by the library, without a custom encryption container.
+            # Check that the encrypted PEM can be loaded directly.
             loaded = serialization.load_pem_private_key(
                 record["keys"][kind]["private_pem"].encode("ascii"), unlock_password)
             with self.assertRaises(ValueError):

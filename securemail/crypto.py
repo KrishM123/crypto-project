@@ -1,4 +1,4 @@
-"""The course primitives, using pyca/cryptography rather than custom math."""
+"""Password hashing, encryption, and digital signatures."""
 import hmac
 import os
 
@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from .storage import encode_bytes, decode_bytes
 
-# scrypt parameters: approximately 128 MiB per derivation.
+# These scrypt settings require about 128 MiB of memory per derivation.
 SCRYPT_N = 2**17
 SCRYPT_R = 8
 SCRYPT_P = 1
@@ -36,11 +36,7 @@ def generate_rsa_key():
 
 
 def protect_private_key(key, password):
-    """Serialize directly to encrypted PKCS#8 PEM using the library.
-
-    The password is supplied by the caller; the library handles the encryption
-    and standard ASN.1 container. No custom private-key encryption format.
-    """
+    """Serialize a private key as an encrypted PKCS#8 PEM."""
     return key.private_bytes(serialization.Encoding.PEM,
                              serialization.PrivateFormat.PKCS8,
                              serialization.BestAvailableEncryption(password.encode("utf-8")))

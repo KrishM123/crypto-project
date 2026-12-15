@@ -1,4 +1,4 @@
-"""Enrollment, password authentication and protected user key pairs."""
+"""Account registration, login and private key protection."""
 import os
 from dataclasses import dataclass
 
@@ -29,8 +29,8 @@ class Session:
 
 
 def new_account_protection(password):
-    # Separate scrypt salts prevent the stored login verifier from unlocking
-    # the standard encrypted PKCS#8 PEM. The unlock passphrase is not stored.
+    # We use different salts for login and private key protection so the
+    # stored verifier cannot unlock the keys. We never store the unlock password.
     unlock_salt = os.urandom(16)
     unlock_password = encode_bytes(crypto.derive_password(password, unlock_salt))
     return {"password": crypto.password_record(password),
@@ -38,7 +38,7 @@ def new_account_protection(password):
 
 
 def register(store, username, password, ca_password):
-    """Local lab enrollment: CA operator approves by unlocking the root."""
+    """Register the user and issue certificates after unlocking the CA key."""
     username = normalize_username(username)
     check_password(password)
     state = store.load()

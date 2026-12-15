@@ -1,4 +1,4 @@
-"""Interactive terminal menu for local mail."""
+"""Terminal menus for registering, logging in and exchanging mail."""
 import argparse
 import binascii
 import getpass
@@ -83,7 +83,7 @@ def user_menu(store, session):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Local educational encrypted mail")
+    parser = argparse.ArgumentParser(description="Crypto lab project: encrypted mail")
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA_DIRECTORY,
                         help="Local JSON and PEM storage directory")
     args = parser.parse_args()
