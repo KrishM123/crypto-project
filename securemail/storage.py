@@ -7,6 +7,8 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
+DEFAULT_DATA_DIRECTORY = Path(__file__).resolve().parent.parent / "data"
+
 
 def encode_bytes(data):
     return base64.b64encode(data).decode("ascii")
@@ -39,7 +41,7 @@ def write_private(path, data):
 
 
 class Storage:
-    def __init__(self, directory):
+    def __init__(self, directory=DEFAULT_DATA_DIRECTORY):
         self.directory = Path(directory)
         self.path = self.directory / "mail.json"
         self.root_cert = self.directory / "root-ca.pem"

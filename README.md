@@ -22,12 +22,22 @@ An existing virtual environment with `cryptography` installed can skip the
 installation step. On first launch, choose a CA password (at least 12 characters).
 This is the local enrollment operator's password, not a user's password.
 
-Existing accounts from the initial PBKDF2 version are automatically upgraded to
-scrypt on their next successful login, without changing their RSA key pairs or
-losing access to old mail.
+All normal application data is stored in `data/` at the project root, regardless
+of the working directory. This entire directory is ignored by Git:
 
-The default data directory is `.maildata/` (ignored by Git). To use a separate
-store, run `python -m securemail --data ./another-store`.
+| File | Contents |
+|---|---|
+| `data/mail.json` | Accounts, encrypted private keys, certificates, and encrypted messages |
+| `data/root-ca.pem` | Public CA certificate |
+| `data/root-ca-key.pem` | Encrypted CA private key |
+| `data/mail.lock` | File lock for multiple terminals |
+
+Only the current scrypt password format is supported. There is no automatic
+migration. To reset accounts and mail, exit all running sessions and delete
+`data/mail.json`. To reset the CA as well, delete the entire `data/` directory.
+The next launch recreates the necessary storage. Any old `.maildata/` directory
+is ignored and no longer used by default. Tests can use a separate store via
+`--data`.
 
 ## Try it
 
@@ -60,7 +70,7 @@ Bob's terminal. Bob can reply while Alice remains logged in. Reopen Inbox to see
 new messages; no logout or restart is necessary. A third terminal can log in as
 Carol to receive group mail.
 
-All terminals must use the same data directory (`.maildata/` by default). A
+All terminals must use the same data directory (`data/` at the project root by default). A
 separate `mail.lock` file serializes registration and message writes so simultaneous
 updates cannot overwrite one another. Each read loads the latest complete JSON
 snapshot. The lock exists only on the local filesystem; there are no sockets or

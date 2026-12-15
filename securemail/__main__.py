@@ -8,7 +8,7 @@ from cryptography import x509
 from cryptography.exceptions import InvalidSignature, InvalidTag, UnsupportedAlgorithm
 
 from . import accounts, mail, pki
-from .storage import Storage
+from .storage import DEFAULT_DATA_DIRECTORY, Storage
 
 ERRORS = (ValueError, InvalidSignature, InvalidTag, UnsupportedAlgorithm,
           x509.ExtensionNotFound, binascii.Error, OSError, KeyError, TypeError)
@@ -93,7 +93,7 @@ def user_menu(store, session):
 
 def main():
     parser = argparse.ArgumentParser(description="Local educational encrypted mail")
-    parser.add_argument("--data", type=Path, default=Path(".maildata"),
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA_DIRECTORY,
                         help="Local JSON and PEM storage directory")
     args = parser.parse_args()
     store = Storage(args.data)

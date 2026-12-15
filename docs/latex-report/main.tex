@@ -44,7 +44,7 @@ Cryptographically Protected Mail Application}}
 \maketitle
 \begin{@twocolumnfalse}
 \begin{abstract}
-SecureMail is a local Python application that allows registered users to exchange encrypted and digitally signed messages. It combines password-based authentication, protected RSA private keys, AES-GCM authenticated encryption, RSA-OAEP key distribution, RSA-PSS signatures, and a small X.509 public-key infrastructure. Messages can be sent to multiple recipients and are stored in JSON without revealing their subjects or bodies. The application uses the Python \texttt{cryptography} library and follows the laboratory's requirements and the instructor's guidance on password hashing and key serialization. An interactive demonstration and twelve automated tests illustrate correct mail exchange, rejection of modified messages, and enforcement of recipient and certificate checks.
+SecureMail is a local Python application that allows registered users to exchange encrypted and digitally signed messages. It combines password-based authentication, protected RSA private keys, AES-GCM authenticated encryption, RSA-OAEP key distribution, RSA-PSS signatures, and a small X.509 public-key infrastructure. Messages can be sent to multiple recipients and are stored in JSON without revealing their subjects or bodies. The application uses the Python \texttt{cryptography} library and follows the laboratory's requirements and the instructor's guidance on password hashing and key serialization. An interactive demonstration and thirteen automated tests illustrate correct mail exchange, rejection of modified messages, and enforcement of recipient and certificate checks.
 \end{abstract}
 \noindent\textbf{Keywords:} authenticated encryption, hybrid encryption, digital signatures, password hashing, PKI.
 \vspace{1em}
@@ -143,7 +143,7 @@ return key.private_bytes(
         password.encode("utf-8")))
 \end{lstlisting}
 
-Login calls \code{load_pem_private_key} to recover the keys. The program checks that each key corresponds to its certified public key before creating the user session. Old accounts from the initial PBKDF2 version are upgraded to scrypt on successful login without replacing their RSA keys.
+Login calls \code{load_pem_private_key} to recover the keys. The program checks that each key corresponds to its certified public key before creating the user session. Only the current scrypt password format is accepted.
 
 \section{Public-key infrastructure}
 \label{sec:pki}
@@ -295,7 +295,7 @@ plaintext = crypto.decrypt(
 
 \section{Persistent storage}
 
-Table~\ref{tab:storage} describes the files used by the application. Users' password verifiers, encrypted private keys, certificates and messages are stored in JSON. The public root certificate and the encrypted CA key are separate PEM files. The application encodes binary data in Base64, following the laboratory guidance on byte-like data \cite{bytes}. Base64 is an encoding, not encryption.
+Table~\ref{tab:storage} describes the files used by the application. All normal data is stored in the Git-ignored \code{data/} directory at the project root. Users' password verifiers, encrypted private keys, certificates and messages are stored in JSON. The public root certificate and the encrypted CA key are separate PEM files. The application encodes binary data in Base64, following the laboratory guidance on byte-like data \cite{bytes}. Base64 is an encoding, not encryption.
 
 \begin{table}[!ht]
 \centering
@@ -337,7 +337,7 @@ The application was tested using a disposable local data store on 14 December 20
 
 Both figures are rendered from captured terminal output, not mock-ups. The test accounts and messages are temporary. The demonstration removes its store on exit, leaving the normal data store unchanged.
 
-The complete test suite was also run using \code{python -m unittest discover -v}. All twelve tests passed in 9.15 seconds on the development machine. Table~\ref{tab:test} summarizes the tests by property. In particular, the test suite verifies GCM failures independently of the digital signature: a corrupted ciphertext is signed again with the correct signing key, but must still fail GCM authentication.
+The complete test suite was also run using \code{python -m unittest discover -v}. All thirteen tests passed in 7.90 seconds on the development machine. Table~\ref{tab:test} summarizes the tests by property. In particular, the test suite verifies GCM failures independently of the digital signature: a corrupted ciphertext is signed again with the correct signing key, but must still fail GCM authentication.
 
 \begin{table}[!ht]
 \centering
@@ -349,7 +349,7 @@ The complete test suite was also run using \code{python -m unittest discover -v}
 \textbf{Property} & \textbf{Verified behavior}\\
 \midrule
 Authentication & Correct credentials accepted; invalid passwords, duplicate usernames and wrong CA password rejected.\\
-Key storage & Standard encrypted PEM loads correctly; distinct salts; existing accounts migrate to scrypt without losing mail.\\
+Key storage & Standard encrypted PEM loads correctly; distinct salts; unsupported password formats rejected.\\
 Confidentiality & Intended recipients and sender read the message; Dave cannot unwrap Bob's key. Plaintext absent from JSON.\\
 Fresh keys & Successive messages use different AES keys and nonces.\\
 Integrity & Modified envelope, signature, ciphertext or AAD rejected; independent GCM checks.\\
@@ -358,7 +358,7 @@ CLI and concurrency & Two processes register, send and receive mail using shared
 \bottomrule
 \end{tabularx}
 \vspace{3pt}
-\footnotesize All 12 tests passed.
+\footnotesize All 13 tests passed.
 \end{table}
 
 \section{Discussion and limitations}

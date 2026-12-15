@@ -26,11 +26,7 @@ def name(common_name):
 
 
 def validity(cert):
-    # Compatibility with older pyca versions, whose date properties are naive UTC.
-    if hasattr(cert, "not_valid_before_utc"):
-        return cert.not_valid_before_utc, cert.not_valid_after_utc
-    return (cert.not_valid_before.replace(tzinfo=timezone.utc),
-            cert.not_valid_after.replace(tzinfo=timezone.utc))
+    return cert.not_valid_before_utc, cert.not_valid_after_utc
 
 
 def usage(kind):

@@ -78,9 +78,7 @@ def login(store, username, password):
     if not user or not crypto.verify_password(password, user["password"]):
         raise ValueError("Invalid username or password.")
     root = pki.trusted_root(store)
-    legacy = crypto.is_legacy_password(user["password"])
-    derive = crypto.derive_legacy_password if legacy else crypto.derive_password
-    unlock_password = encode_bytes(derive(password, decode_bytes(user["key_unlock_salt"])))
+    unlock_password = encode_bytes(crypto.derive_password(password, decode_bytes(user["key_unlock_salt"])))
     keys = {}
     for purpose in ("signing", "encryption"):
         expected = certified_public_key(state, root, username, purpose)
@@ -88,16 +86,5 @@ def login(store, username, password):
         if key.public_key().public_numbers() != expected.public_numbers():
             raise ValueError("Stored private key does not match its certified public key.")
         keys[purpose] = key
-    if legacy:
-        # Upgrade old password records and re-encrypt the same private keys
-        # after successful authentication, so existing messages remain readable.
-        protection, new_unlock_password = new_account_protection(password)
-        with store.transaction() as latest:
-            if latest["users"].get(username) == user:
-                updated = latest["users"][username]
-                updated.update(protection)
-                for purpose, key in keys.items():
-                    updated["keys"][purpose]["private_pem"] = crypto.protect_private_key(
-                        key, new_unlock_password).decode("ascii")
     return Session(username, keys["signing"], keys["encryption"],
                    user["keys"]["signing"]["certificate_pem"])

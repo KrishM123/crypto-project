@@ -45,7 +45,7 @@ During registration, the program verifies that the username is unique, requests 
 
 The root CA validates each CSR signature (proof of possession), checks the requested identity, and issues an X.509 leaf certificate. The certificate subject identifies the account; the KeyUsage extension identifies whether the public key is allowed to sign or encrypt. The BasicConstraints extension prohibits user certificates from acting as CAs.
 
-The password verifier is derived with scrypt. An independent salt derives a different passphrase for the library’s standard encrypted PKCS#8 PEM serialization. This avoids making the stored verifier a private-key unlock secret. Existing PBKDF2 accounts are migrated to scrypt after successful login, preserving the same RSA key pairs and certificates. The application stores both salts and the verifier, but not the password or the unlock secret. On login, it recomputes the verifier and compares it in constant time, derives the unlock secret and loads the two private keys. It checks that each recovered private key matches its validated certificate.
+The password verifier is derived with scrypt. An independent salt derives a different passphrase for the library’s standard encrypted PKCS#8 PEM serialization. This avoids making the stored verifier a private-key unlock secret. Only the current password format is accepted. The application stores both salts and the verifier, but not the password or the unlock secret. On login, it recomputes the verifier and compares it in constant time, derives the unlock secret and loads the two private keys. It checks that each recovered private key matches its validated certificate.
 
 Relevant implementation: `accounts.register`, `accounts.login`, `crypto.password_record`, `crypto.verify_password`, `pki.make_csr`, `pki.issue_certificate`.
 
@@ -138,7 +138,7 @@ issuer_key.verify(cert.signature, cert.tbs_certificate_bytes,
 
 The application additionally checks the signature algorithm, expected subject and issuer, BasicConstraints, KeyUsage, public-key type, validity period, and unsupported critical extensions. The certificate issuer is always our local root; there are no intermediate CAs. The trusted root must be authentic and protected from replacement.
 
-The persistent directory contains:
+The persistent `data/` directory at the project root is ignored by Git and contains:
 
 | File | Contents |
 |---|---|
@@ -171,7 +171,7 @@ The following are demonstrated:
 - Persistent JSON does not contain the subject or body.
 - Changing the ciphertext causes the signed envelope to be rejected.
 
-Twelve automated tests cover standard encrypted PKCS#8 PEM deserialization, legacy-account migration, simultaneous local terminal sessions, the menu flow, authentication, enrollment approval, persistence, distinct message keys and nonces, invalid recipients, unauthorized decryption, tampered envelopes, substituted certificates, wrong roots, and independent AES-GCM tag and AAD verification.
+The automated tests cover standard encrypted PKCS#8 PEM deserialization, rejection of unsupported password records, project-local storage, simultaneous local terminal sessions, the menu flow, authentication, enrollment approval, persistence, distinct message keys and nonces, invalid recipients, unauthorized decryption, tampered envelopes, substituted certificates, wrong roots, and independent AES-GCM tag and AAD verification.
 
 | Graded requirement | Evidence | Points available |
 |---|---|---:|

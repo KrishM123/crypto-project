@@ -75,29 +75,16 @@ class SecureMailTests(unittest.TestCase):
         reopened = Storage(self.store.directory)
         self.assertEqual(accounts.login(reopened, "alice", self.passwords["alice"]).username, "alice")
 
-    def test_legacy_account_upgrades_without_losing_mail(self):
-        mid = self.send_group()
+    def test_unsupported_password_record_is_rejected_without_changes(self):
         state = self.store.load()
-        user = state["users"]["bob"]
-        password = self.passwords["bob"]
-        salt = decode_bytes(user["password"]["salt"])
-        unlock_salt = decode_bytes(user["key_unlock_salt"])
-        user["password"] = {"iterations": 600_000, "salt": encode_bytes(salt),
-                            "verifier": encode_bytes(crypto.derive_legacy_password(password, salt))}
-        legacy_unlock = encode_bytes(crypto.derive_legacy_password(password, unlock_salt))
-        for purpose, key in (("signing", self.users["bob"].signing_key),
-                             ("encryption", self.users["bob"].encryption_key)):
-            user["keys"][purpose]["private_pem"] = crypto.protect_private_key(key, legacy_unlock).decode("ascii")
-        self.store.save(state)
-        with self.assertRaises(ValueError):
-            accounts.login(self.store, "bob", "wrong password")
-        self.assertEqual(self.store.load()["users"]["bob"], user)
-        accounts.login(self.store, "bob", password)
-        upgraded = self.store.load()["users"]["bob"]
-        self.assertEqual(upgraded["password"]["algorithm"], "scrypt")
-        self.assertNotEqual(upgraded["key_unlock_salt"], user["key_unlock_salt"])
-        session = accounts.login(self.store, "bob", password)
-        self.assertEqual(mail.open_message(self.store, session, mid)["subject"], "Confidential subject")
+        for field in ("algorithm", "n", "r", "p"):
+            with self.subTest(field=field):
+                unsupported = copy.deepcopy(state)
+                del unsupported["users"]["bob"]["password"][field]
+                self.store.save(unsupported)
+                with self.assertRaisesRegex(ValueError, "Invalid username or password"):
+                    accounts.login(self.store, "bob", self.passwords["bob"])
+                self.assertEqual(self.store.load(), unsupported)
 
     def test_group_mail_and_sent_mail(self):
         mid = self.send_group()

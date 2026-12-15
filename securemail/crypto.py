@@ -5,7 +5,6 @@ import os
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from .storage import encode_bytes, decode_bytes
@@ -22,30 +21,16 @@ def derive_password(password, salt):
                   p=SCRYPT_P).derive(password.encode("utf-8"))
 
 
-def derive_legacy_password(password, salt):
-    """Only for unlocking pre-scrypt accounts during an upgrade."""
-    return PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt,
-                     iterations=600_000).derive(password.encode("utf-8"))
-
-
 def password_record(password):
     salt = os.urandom(16)
     return {**SCRYPT_PARAMS, "salt": encode_bytes(salt),
             "verifier": encode_bytes(derive_password(password, salt))}
 
 
-def is_legacy_password(record):
-    return "algorithm" not in record and record.get("iterations") == 600_000
-
-
 def verify_password(password, record):
-    salt = decode_bytes(record["salt"])
-    if is_legacy_password(record):
-        candidate = derive_legacy_password(password, salt)
-    elif all(record.get(field) == value for field, value in SCRYPT_PARAMS.items()):
-        candidate = derive_password(password, salt)
-    else:
+    if not all(record.get(field) == value for field, value in SCRYPT_PARAMS.items()):
         return False
+    candidate = derive_password(password, decode_bytes(record["salt"]))
     return hmac.compare_digest(candidate, decode_bytes(record["verifier"]))
 
 

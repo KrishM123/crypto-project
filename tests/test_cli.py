@@ -3,9 +3,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+
+from securemail.storage import Storage
 
 
 class CliTests(unittest.TestCase):
+    def test_default_storage_is_inside_project(self):
+        project = Path(__file__).resolve().parent.parent
+        self.assertEqual(Storage().path, project / "data" / "mail.json")
+
     def test_interactive_end_to_end(self):
         root_password = "root-demo-password"
         user_password = "user-demo-password"
