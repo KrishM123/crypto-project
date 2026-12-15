@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.x509.oid import NameOID, SignatureAlgorithmOID
 
 from . import crypto
@@ -12,16 +12,8 @@ from .storage import write_private
 ROOT_NAME = "SecureMail Lab Root CA"
 
 
-def now():
-    return datetime.now(timezone.utc)
-
-
 def name(common_name):
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
-
-
-def validity(cert):
-    return cert.not_valid_before_utc, cert.not_valid_after_utc
 
 
 def usage(kind):
@@ -40,52 +32,35 @@ def parse(text):
     return x509.load_pem_x509_certificate(text.encode("ascii"))
 
 
-def check_time(cert):
-    start, end = validity(cert)
-    if not start <= now() <= end:
-        raise ValueError("Certificate is outside its validity period.")
+def build_certificate(subject, issuer, public_key, signing_key, kind, expires):
+    is_ca = kind == "root"
+    return (x509.CertificateBuilder().subject_name(subject)
+            .issuer_name(issuer).public_key(public_key)
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(datetime.now(timezone.utc) - timedelta(minutes=1))
+            .not_valid_after(expires)
+            .add_extension(x509.BasicConstraints(ca=is_ca, path_length=0 if is_ca else None),
+                           critical=True)
+            .add_extension(usage(kind), critical=True)
+            .sign(signing_key, hashes.SHA256()))
 
 
-def verify_certificate_signature(cert, issuer_key):
+def verify_certificate(cert, issuer_key):
     if cert.signature_algorithm_oid != SignatureAlgorithmOID.RSA_WITH_SHA256:
         raise ValueError("Unexpected certificate signature algorithm.")
     issuer_key.verify(cert.signature, cert.tbs_certificate_bytes,
                       padding.PKCS1v15(), cert.signature_hash_algorithm)
-
-
-def check_profile(cert, kind):
-    # Reject unsupported critical extensions.
-    allowed = {x509.ExtensionOID.BASIC_CONSTRAINTS, x509.ExtensionOID.KEY_USAGE}
-    for extension in cert.extensions:
-        if extension.critical and extension.oid not in allowed:
-            raise ValueError("Unsupported critical certificate extension.")
-    constraints = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
-    key_usage = cert.extensions.get_extension_for_class(x509.KeyUsage).value
-    if constraints != x509.BasicConstraints(ca=kind == "root",
-                                            path_length=0 if kind == "root" else None):
-        raise ValueError("Unexpected certificate CA constraints.")
-    if key_usage != usage(kind):
-        raise ValueError("Certificate is not authorized for this key purpose.")
-    key = cert.public_key()
-    if not isinstance(key, rsa.RSAPublicKey) or key.key_size < 2048:
-        raise ValueError("Unexpected certificate public key.")
-    check_time(cert)
+    if not cert.not_valid_before_utc <= datetime.now(timezone.utc) <= cert.not_valid_after_utc:
+        raise ValueError("Certificate is outside its validity period.")
 
 
 def init_root(store, password):
-    files = (store.root_key, store.root_cert, store.path)
-    if any(path.exists() for path in files):
+    if any(path.exists() for path in (store.root_key, store.root_cert, store.path)):
         raise ValueError("A store already exists; do not overwrite its trust root.")
     key = crypto.generate_rsa_key()
-    start = now()
-    cert = (x509.CertificateBuilder().subject_name(name(ROOT_NAME))
-            .issuer_name(name(ROOT_NAME)).public_key(key.public_key())
-            .serial_number(x509.random_serial_number())
-            .not_valid_before(start - timedelta(minutes=1))
-            .not_valid_after(start + timedelta(days=3650))
-            .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-            .add_extension(usage("root"), critical=True)
-            .sign(key, hashes.SHA256()))
+    subject = name(ROOT_NAME)
+    cert = build_certificate(subject, subject, key.public_key(), key, "root",
+                             datetime.now(timezone.utc) + timedelta(days=3650))
     write_private(store.root_key, crypto.protect_private_key(key, password))
     write_private(store.root_cert, pem(cert).encode("ascii"))
     store.save({"users": {}, "messages": []})
@@ -93,11 +68,13 @@ def init_root(store, password):
 
 
 def trusted_root(store):
-    cert = x509.load_pem_x509_certificate(store.root_cert.read_bytes())
-    if cert.subject != name(ROOT_NAME) or cert.issuer != cert.subject:
-        raise ValueError("Unexpected root CA identity.")
-    check_profile(cert, "root")
-    verify_certificate_signature(cert, cert.public_key())
+    cert = parse(store.root_cert.read_text())
+    constraints = cert.extensions.get_extension_for_class(x509.BasicConstraints).value
+    if cert.issuer != cert.subject or not constraints.ca:
+        raise ValueError("Invalid root CA certificate.")
+    if not cert.extensions.get_extension_for_class(x509.KeyUsage).value.key_cert_sign:
+        raise ValueError("Root CA is not authorized to sign certificates.")
+    verify_certificate(cert, cert.public_key())
     return cert
 
 
@@ -119,29 +96,22 @@ def issue_certificate(csr, username, kind, root, root_key):
     if csr.subject != name(username):
         raise ValueError("CSR subject does not match registered identity.")
     key = csr.public_key()
-    if not isinstance(key, rsa.RSAPublicKey) or key.key_size < 2048:
-        raise ValueError("Expected an RSA public key of at least 2048 bits.")
     if csr.signature_algorithm_oid != SignatureAlgorithmOID.RSA_WITH_SHA256:
         raise ValueError("Unexpected CSR signature algorithm.")
     key.verify(csr.signature, csr.tbs_certrequest_bytes, padding.PKCS1v15(),
                csr.signature_hash_algorithm)
-    start = now()
-    return (x509.CertificateBuilder().subject_name(csr.subject)
-            .issuer_name(root.subject).public_key(key)
-            .serial_number(x509.random_serial_number())
-            .not_valid_before(start - timedelta(minutes=1))
-            .not_valid_after(min(start + timedelta(days=365), validity(root)[1]))
-            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-            .add_extension(usage(kind), critical=True)
-            .sign(root_key, hashes.SHA256()))
+    expires = min(datetime.now(timezone.utc) + timedelta(days=365), root.not_valid_after_utc)
+    return build_certificate(csr.subject, root.subject, key, root_key, kind, expires)
 
 
 def validate_leaf(cert, root, username, kind):
-    """Verify a user certificate against the validated root CA."""
     if kind not in ("signing", "encryption"):
         raise ValueError("Unknown leaf key purpose.")
     if cert.issuer != root.subject or cert.subject != name(username):
         raise ValueError("Certificate identity or issuer mismatch.")
-    verify_certificate_signature(cert, root.public_key())
-    check_profile(cert, kind)
+    verify_certificate(cert, root.public_key())
+    if cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
+        raise ValueError("User certificates cannot act as CAs.")
+    if cert.extensions.get_extension_for_class(x509.KeyUsage).value != usage(kind):
+        raise ValueError("Certificate is not authorized for this key purpose.")
     return cert.public_key()
