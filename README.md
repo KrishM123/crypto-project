@@ -55,15 +55,11 @@ each recipient and the sender. RSA-PSS signs the complete encrypted envelope.
 Recipients verify the sender's certificate and signature before unwrapping the
 AES key and authenticating and decrypting the message.
 
-## Tests and report
+## Tests
 
 ```sh
 python -m unittest discover -v
 ```
-
-See the [lab report](docs/lab-report.md), [LaTeX source](docs/latex-report/main.tex)
-and [Overleaf source ZIP](docs/securemail-latex-source.zip) for the design and
-assessment evidence. The existing PDF copies are from before the simplification.
 
 This is a teaching project with a trusted local CA operator and OS, not a
 production mail service. Do not use it for real confidential information.
